@@ -1,0 +1,9 @@
+*.asv
+octave-workspace
+__pycache__/
+
+# Licensed data (LSEG Workspace, Bloomberg) and series built from it: never commit.
+data/licensed/
+
+# Output of the scripts
+results/
