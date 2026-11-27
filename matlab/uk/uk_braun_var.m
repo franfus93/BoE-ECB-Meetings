@@ -18,7 +18,10 @@ function [R, out] = uk_braun_var(opt)
 %                year ahead); 'timing', the front future net of the fourth, the
 %                residual of a regression on it over the events of
 %                first_year-last_year: a surprise about when the rate changes
-%                that leaves the year-ahead rate where it was
+%                that leaves the year-ahead rate where it was;
+%                or the window change of the pound in the UK-MPD: 'sterling_usd',
+%                dollars per pound, 'sterling_eur', euros per pound (from 1999).
+%                With these the default sign_variable is 'sterling'
 %   events       'all': MPC announcements and press conferences, as in the paper;
 %                'decisions': MPC announcements only; 'conferences': press
 %                conferences only ['all']
@@ -91,7 +94,7 @@ function [R, out] = uk_braun_var(opt)
 %   ftse         'end_of_month': the FTSE All-Share of the UK-MD, the closing value of the
 %                month; 'monthly_mean': the mean of the daily closes of the month
 %                (data/licensed/lseg_daily.csv) ['end_of_month']
-%   sign_variable  'bank_rate' | 'gilt_1y' | 'gilt_10y': the variable that rises on impact
+%   sign_variable  'bank_rate' | 'gilt_1y' | 'gilt_10y' | 'sterling': the variable that rises on impact
 %                ['' = Bank Rate for the target factor, the 1-year yield for the
 %                path factor, the 10-year yield for the QE factor]
 %   first_year, last_year  sample [1997, 2019]; lags [12]; horizon [36]
@@ -127,7 +130,8 @@ opt = set_defaults(opt, struct('instrument', 'target', 'events', 'all', 'ecb_day
     'levels', [68 90], 'system', '', 'ftse', 'end_of_month', 'sign_variable', '', 'first_year', 1997, 'last_year', 2019, 'lags', 12, 'horizon', 36, ...
     'make_figure', true, 'show_figure', false, 'save_table', true, 'name', ''));
 key = lower(opt.instrument);
-if ~any(strcmp(key, {'target', 'path', 'qe', 'level', 'timing'})), error('uk_braun_var:instrument', 'instrument must be ''target'', ''path'', ''qe'', ''level'' or ''timing'''); end
+fx = any(strcmp(key, {'sterling_usd', 'sterling_eur'}));
+if ~any(strcmp(key, {'target', 'path', 'qe', 'level', 'timing', 'sterling_usd', 'sterling_eur'})), error('uk_braun_var:instrument', 'instrument must be ''target'', ''path'', ''qe'', ''level'', ''timing'', ''sterling_usd'' or ''sterling_eur'''); end
 if ~any(strcmp(opt.events, {'all', 'decisions', 'conferences'})), error('uk_braun_var:events', 'events must be ''all'', ''decisions'' or ''conferences'''); end
 if ~any(strcmp(opt.ecb_days, {'keep', 'drop', 'only'})), error('uk_braun_var:ecb', 'ecb_days must be ''keep'', ''drop'' or ''only'''); end
 if ~any(strcmp(opt.factors, {'database', 'no_ecb_days', 'all_events'})), error('uk_braun_var:factors', 'factors must be ''database'', ''no_ecb_days'' or ''all_events'''); end
@@ -185,9 +189,15 @@ if any(strcmp(key, {'level', 'timing'}))
     x1 = E.col('FSScm1'); x1 = x1(:); x4 = E.col('FSScm4'); x4 = x4(:); kk = isfinite(x1) & isfinite(x4) & dd >= datenum(opt.first_year, 1, 1) & dd <= datenum(opt.last_year, 12, 31);
     bt = [ones(sum(kk), 1), x4(kk)] \ x1(kk);
     if strcmp(key, 'level'), f = x4; else, f = x1 - bt(1) - bt(2) * x4; fprintf('timing component: front future minus %.2f times the fourth future (%d events)\n', bt(2), sum(kk)); end
+elseif strcmp(key, 'sterling_usd')
+    f = E.col('GBP='); f = f(:);            % dollars per pound: up = the pound appreciates
+elseif strcmp(key, 'sterling_eur')
+    f = -E.col('EURGBP='); f = f(:);        % the UK-MPD quotes pounds per euro
 else
     f = F.(key);
 end
+itx = struct('target', 'target factor', 'path', 'path factor', 'qe', 'qe factor', 'level', 'level part of the futures surprise', 'timing', 'timing part of the futures surprise', ...
+    'sterling_usd', 'window change of the pound against the dollar', 'sterling_eur', 'window change of the pound against the euro'); itx = itx.(key);
 insample = isfinite(f) & dd >= datenum(opt.first_year, 1, 1) & dd <= datenum(opt.last_year, 12, 31);
 if strcmp(opt.events, 'decisions'), insample = insample & isMPC; elseif strcmp(opt.events, 'conferences'), insample = insample & ~isMPC; end
 dvy = datevec(dd); evy = dvy(:, 1); ey = opt.event_years; xy = opt.exclude_years(:)';
@@ -242,18 +252,18 @@ wtxt = sprintf('%d-%d', opt.first_year, opt.last_year); if ~isempty(ey), wtxt = 
 if ~isempty(xy), wtxt = [wtxt ' except ' strjoin(arrayfun(@num2str, xy, 'UniformOutput', false), ', ')]; end
 fprintf('UK-MPD events in %s (%s): %d (%d MPC announcements); on the day of an ECB decision: %d\n', wtxt, opt.events, ...
         sum(insample), sum(insample & isMPC), sum(insample & ecb));
-fprintf('instrument: %s factor of %d events (ecb_days = ''%s''), %d months with a non-zero value', key, sum(use), opt.ecb_days, sum(m(p + 1:end) ~= 0));
+fprintf('instrument: %s, %d events (ecb_days = ''%s''), %d months with a non-zero value', itx, sum(use), opt.ecb_days, sum(m(p + 1:end) ~= 0));
 if ~isempty(zm), fprintf('; set to zero in %s', strjoin(arrayfun(@(x) sprintf('%d', x), zm, 'UniformOutput', false), ', ')); end
 fprintf('\n');
 
 % ---- the variable that rises on impact ----
 sv = opt.sign_variable;
 if isempty(sv)
-    if strcmp(key, 'path'), sv = 'gilt_1y'; elseif strcmp(sys, 'qe'), sv = 'gilt_10y'; else, sv = 'bank_rate'; end
+    if fx, sv = 'sterling'; elseif strcmp(key, 'path'), sv = 'gilt_1y'; elseif strcmp(sys, 'qe'), sv = 'gilt_10y'; else, sv = 'bank_rate'; end
 end
 if strcmp(sys, 'qe'), svs = {'gilt_10y', 'gilt_1y'}; else, svs = {'bank_rate', 'gilt_1y'}; end
-js = find(strcmp(sv, svs), 1);
-if isempty(js), error('uk_braun_var:sign', 'with system ''%s'' sign_variable must be ''%s'' or ''%s''', sys, svs{1}, svs{2}); end
+if strcmp(sv, 'sterling'), js = 7; else, js = find(strcmp(sv, svs), 1); end   % the sterling index is the seventh variable
+if isempty(js), error('uk_braun_var:sign', 'with system ''%s'' sign_variable must be ''%s'', ''%s'' or ''sterling''', sys, svs{1}, svs{2}); end
 
 % ---- names of the output, title and footnote ----
 name = opt.name;
@@ -297,11 +307,11 @@ end
 S = struct('js', js, 'lags', p, 'horizon', opt.horizon, 'bands', opt.bands, 'levels', opt.levels, 'bootstrap_draws', opt.bootstrap_draws, 'block_length', opt.block_length, ...
     'seed', opt.seed, 'shock', key, 'name', name, 'make_figure', opt.make_figure, 'show_figure', opt.show_figure, 'save_table', opt.save_table);
 S.names = names; S.units = units;
-S.title = sprintf('United Kingdom: %s shock, proxy VAR of Braun, Miranda-Agrippino and Saha (2025), %d-%d', key, opt.first_year, opt.last_year);
+S.title = sprintf('United Kingdom: %s shock, proxy VAR of Braun, Miranda-Agrippino and Saha (2025), %d-%d', strrep(key, '_', ' '), opt.first_year, opt.last_year);
 if strcmp(sys, 'qe'), v1 = 'the 10-year gilt yield'; else, v1 = 'Bank Rate'; end
 S.foot = sprintf(['Responses to a shock of one standard deviation. VAR in ' v1 ', the 1-year gilt yield, the corporate spread, the FTSE All-Share, monthly GDP, the CPI and the sterling ' ...
-    'effective index: %d lags, least squares, %d-%d. External instrument: the %s factor of the UK-MPD, summed within the month, over the %d %s%s.%s'], ...
-    p, opt.first_year, opt.last_year, key, sum(use), evt, flt, zt);
+    'effective index: %d lags, least squares, %d-%d. External instrument: the %s of the UK-MPD, summed within the month, over the %d %s%s.%s'], ...
+    p, opt.first_year, opt.last_year, itx, sum(use), evt, flt, zt);
 [R, out] = proxy_var_run(Y, ym, m, S);
 out.opt = opt; out.events_used = dd(use); out.on_ecb_day = ecb(use); out.mpc_used = isMPC(use);
 if ~isempty(ce), out.events_used = ce(ck, 1); out.on_ecb_day = ismember(ce(ck, 1), A.dn(:)); out.mpc_used = ismember(ce(ck, 1), dd(isMPC)); end

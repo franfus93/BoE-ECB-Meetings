@@ -47,14 +47,15 @@ if d(js) < 0, d = -d; end
 dl = d(js);
 
 % ---- first stage ----
-Fr = zeros(1, 2);
-for j = 1:2
+Fr = zeros(1, size(Ur, 2));               % one for each variable; the first two are the interest rates
+for j = 1:size(Ur, 2)
     Xf = [ones(Te, 1), mr]; b = Xf \ Ur(:, j); e = Ur(:, j) - Xf * b; Vb = (Xf' * Xf) \ ((Xf .* e)' * (Xf .* e)) / (Xf' * Xf); Fr(j) = b(2) ^ 2 / Vb(2, 2);
 end
 yv = mm .* Ur(:, js); yb = mean(yv); Vyy = mean((yv - yb) .^ 2); strength = Te * yb ^ 2 / Vyy;
 c2 = (yv - yb) .^ 2; [cmax, imax] = max(c2); share = cmax / sum(c2);
 z = sqrt(2) * erfinv(lev / 100); cv = z .^ 2;
 fprintf('first stage, robust F: %s residual %.1f, %s residual %.1f\n', names{1}, Fr(1), names{2}, Fr(2));
+if js > 2, fprintf('first stage, robust F: %s residual %.1f\n', names{js}, Fr(js)); end
 fprintf('the month that weighs most in the first stage: %d, with %.0f%% of the variance of the instrument times the %s residual\n', rym(imax), 100 * share, names{js});
 if strcmp(S.bands, 'robust'), fprintf('strength of the instrument as the robust sets measure it: %.1f (the %g%% sets are bounded above %.1f, the %g%% sets above %.1f)\n', strength, lev(2), cv(2), lev(1), cv(1)); end
 if share > 0.5, fprintf('  one month dominates: compare with zero_months = {''%d''}\n', rym(imax)); end

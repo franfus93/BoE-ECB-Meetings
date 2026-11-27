@@ -50,6 +50,7 @@ only.
 | `braun_var_jk.m` | The poor man's sign restriction of Jarocinski and Karadi (2020) on shared and other days. |
 | `braun_var_ecb_news.m` | A wider UK surprise that adds the news on ECB decision days. |
 | `braun_var_timing.m` | The level and the timing of the surprise as separate instruments. |
+| `braun_var_sterling.m` | The window change of the pound as the instrument in place of the target factor, on shared days, on the baseline and on all events (`instrument = 'sterling_usd'` or `'sterling_eur'` in `uk_braun_var`). A robustness check: the pound is a weak instrument at monthly frequency. |
 | `ea_var.m` | The counterpart for the euro area, with the option of leaving out the ECB decisions on the day of an MPC announcement. |
 
 ## Layout
