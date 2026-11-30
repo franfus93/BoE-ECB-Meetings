@@ -12,6 +12,9 @@ function [F, info] = uk_factors(E, use, opt)
 %         futures  'spliced': the four short-sterling futures, replaced by the
 %                  four SONIA futures where the former are missing (after the
 %                  end of Libor); 'libor': short-sterling futures only ['spliced']
+%         surprises  an n-by-7 matrix that replaces the window surprises of the
+%                  UK-MPD, one row per event and the columns in the order below,
+%                  e.g. the daily changes of UK_DAILY_SURPRISES [[] = the UK-MPD]
 %
 % Method. The seven surprises (four quarterly rate futures, 2-, 5- and 10-year
 % gilt yields) are standardised over the events used, and their first three
@@ -28,11 +31,14 @@ function [F, info] = uk_factors(E, use, opt)
 %          variance of the standardised surprises the three factors explain, and
 %          the number of events used
 if nargin < 3 || isempty(opt), opt = struct(); end
-opt = set_defaults(opt, struct('cutoff', '2008-09-01', 'futures', 'spliced'));
+opt = set_defaults(opt, struct('cutoff', '2008-09-01', 'futures', 'spliced', 'surprises', []));
 nm = {'FSScm1', 'FSScm2', 'FSScm3', 'FSScm4', 'GB2YT=RR', 'GB5YT=RR', 'GB10YT=RR'};
 n = numel(E.dd); A = zeros(n, 7);
 for j = 1:7, A(:, j) = E.col(nm{j}); end
-if strcmp(opt.futures, 'spliced')
+if ~isempty(opt.surprises)
+    if ~isequal(size(opt.surprises), [n 7]), error('uk_factors:surprises', 'surprises must have one row per event and seven columns'); end
+    A = opt.surprises;
+elseif strcmp(opt.futures, 'spliced')
     for j = 1:4
         s = E.col(sprintf('SON3c%d', j)); fill_ = ~isfinite(A(:, j)) & isfinite(s); A(fill_, j) = s(fill_);
     end

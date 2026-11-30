@@ -68,7 +68,10 @@ function [R, out] = uk_braun_var(opt)
 %                the factors re-extracted (UK_FACTORS) from the events that are not
 %                on the day of an ECB decision, so that those days shape neither the
 %                factors nor the instrument; 'all_events': re-extracted from every
-%                event, a check that the re-extraction reproduces the database
+%                event, a check that the re-extraction reproduces the database;
+%                'daily': extracted in the same way from the changes of the
+%                same seven rates over the whole day of each event
+%                (UK_DAILY_SURPRISES), not from the 30-minute window
 %                ['database']
 %   bands        'bootstrap': moving-block bootstrap of the VAR residuals and the
 %                instrument (Jentsch and Lunsford 2019). The bands are the
@@ -134,7 +137,7 @@ fx = any(strcmp(key, {'sterling_usd', 'sterling_eur'}));
 if ~any(strcmp(key, {'target', 'path', 'qe', 'level', 'timing', 'sterling_usd', 'sterling_eur'})), error('uk_braun_var:instrument', 'instrument must be ''target'', ''path'', ''qe'', ''level'', ''timing'', ''sterling_usd'' or ''sterling_eur'''); end
 if ~any(strcmp(opt.events, {'all', 'decisions', 'conferences'})), error('uk_braun_var:events', 'events must be ''all'', ''decisions'' or ''conferences'''); end
 if ~any(strcmp(opt.ecb_days, {'keep', 'drop', 'only'})), error('uk_braun_var:ecb', 'ecb_days must be ''keep'', ''drop'' or ''only'''); end
-if ~any(strcmp(opt.factors, {'database', 'no_ecb_days', 'all_events'})), error('uk_braun_var:factors', 'factors must be ''database'', ''no_ecb_days'' or ''all_events'''); end
+if ~any(strcmp(opt.factors, {'database', 'no_ecb_days', 'all_events', 'daily'})), error('uk_braun_var:factors', 'factors must be ''database'', ''no_ecb_days'', ''all_events'' or ''daily'''); end
 if strcmp(opt.factors, 'no_ecb_days') && strcmp(opt.ecb_days, 'only'), error('uk_braun_var:factors', 'factors = ''no_ecb_days'' has no factor on the days of an ECB decision: ecb_days cannot be ''only'''); end
 zm = opt.zero_months; if ischar(zm), zm = {zm}; end
 if iscell(zm), zm = cellfun(@str2double, zm); end
@@ -179,7 +182,8 @@ switch opt.factors
         F = struct('target', E.T(:), 'path', E.P(:), 'qe', E.Q(:));
     otherwise                                       % re-extracted from the window surprises
         ext = dd < datenum(2100, 1, 1); if strcmp(opt.factors, 'no_ecb_days'), ext = ext & ~ecb; end
-        [Fx, finfo] = uk_factors(E, ext); F = struct('target', Fx(:, 1), 'path', Fx(:, 2), 'qe', Fx(:, 3));
+        fo = struct(); if strcmp(opt.factors, 'daily'), fo.surprises = uk_daily_surprises(E, P); end   % daily changes in place of the window
+        [Fx, finfo] = uk_factors(E, ext, fo); F = struct('target', Fx(:, 1), 'path', Fx(:, 2), 'qe', Fx(:, 3));
         g = all(isfinite(Fx), 2); c = corr([Fx(g, :), E.T(g), E.P(g), E.Q(g)]);
         fprintf('factors re-extracted from %d events (%s): correlation with the database factors on them: target %.3f, path %.3f, QE %.3f\n', ...
                 finfo.events, strrep(opt.factors, '_', ' '), c(1, 4), c(2, 5), c(3, 6));
@@ -303,6 +307,7 @@ if ~isempty(pg), zt = [zt sprintf(' On the days of an ECB decision the factor is
 switch opt.factors
     case 'no_ecb_days', zt = [zt ' The factors are re-extracted from the UK-MPD window surprises of the events that are not on the day of an ECB decision (Swanson 2021 rotation, as in the paper).'];
     case 'all_events',  zt = [zt ' The factors are re-extracted from the UK-MPD window surprises of all events (Swanson 2021 rotation, as in the paper).'];
+    case 'daily',       zt = [zt ' The factors are extracted from the changes of the same seven rates over the whole day of each event, not from the window (Swanson 2021 rotation, as in the paper).'];
 end
 S = struct('js', js, 'lags', p, 'horizon', opt.horizon, 'bands', opt.bands, 'levels', opt.levels, 'bootstrap_draws', opt.bootstrap_draws, 'block_length', opt.block_length, ...
     'seed', opt.seed, 'shock', key, 'name', name, 'make_figure', opt.make_figure, 'show_figure', opt.show_figure, 'save_table', opt.save_table);
