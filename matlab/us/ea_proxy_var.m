@@ -15,7 +15,10 @@ function [R, out] = ea_proxy_var(opt)
 %
 %   [R, out] = ea_proxy_var(opt), with the fields of OPT (defaults in brackets)
 %   instrument   EA-MPD column used as instrument: 'OIS_1M', 'OIS_3M', 'OIS_6M',
-%                'OIS_1Y', 'OIS_2Y', 'DE2Y', ... ['OIS_3M']
+%                'OIS_1Y', 'OIS_2Y', 'DE2Y', ... ['OIS_3M']; or one of the factors
+%                of EA_FACTORS (Altavilla et al. 2019): 'target' (press release
+%                window), 'timing', 'fg' or 'qe' (press conference window). With a
+%                factor the option window is not used
 %   window       'event': from before the decision to after the press conference;
 %                'release': the decision; 'conference': the press conference ['event']
 %   boe_days     'keep': every ECB decision; 'drop': only the ECB decisions with
@@ -75,9 +78,16 @@ if ~isempty(bad), error('ea_proxy_var:data', 'missing months in %d-%d for: %s', 
 p = opt.lags;
 
 % ---- instrument: the surprise of the chosen ECB decisions, summed within the month ----
-A = read_mpd_sheet(fullfile(P.raw, 'dl_ea', 'EA-MPD.xlsx'), sheets.(opt.window), 'date'); ad = A.dn(:);
-if ~any(strcmp(A.hdr, opt.instrument)), error('ea_proxy_var:instrument', 'instrument ''%s'' is not a column of the EA-MPD', opt.instrument); end
-f = A.v(opt.instrument); f = f(:);
+isfac = any(strcmp(lower(opt.instrument), {'target', 'timing', 'fg', 'qe'}));
+if isfac
+    [Fe, fi] = ea_factors(P); ad = Fe.dates; f = Fe.(lower(opt.instrument)); opt.window = 'conference'; if strcmpi(opt.instrument, 'target'), opt.window = 'release'; end
+    fprintf('ECB factors: target from %d decisions (%.0f%% of the variance of the press-release surprises), timing, forward guidance and QE from %d (%.0f%% of the press-conference surprises)\n', ...
+        fi.release_decisions, 100 * fi.target_share, fi.conference_decisions, 100 * fi.conference_share);
+else
+    A = read_mpd_sheet(fullfile(P.raw, 'dl_ea', 'EA-MPD.xlsx'), sheets.(opt.window), 'date'); ad = A.dn(:);
+    if ~any(strcmp(A.hdr, opt.instrument)), error('ea_proxy_var:instrument', 'instrument ''%s'' is not a column of the EA-MPD', opt.instrument); end
+    f = A.v(opt.instrument); f = f(:);
+end
 E = uk_mpd(P); boe = ismember(ad, E.dd(E.isMPC(:)));
 insample = isfinite(f) & ad >= datenum(opt.first_year, 1, 1) & ad <= datenum(opt.last_year, 12, 31);
 use = insample;
@@ -111,7 +121,7 @@ switch opt.boe_days
 end
 wt = struct('event', 'from the decision to the end of the press conference', 'release', 'around the decision', 'conference', 'around the press conference');
 zt = ''; if ~isempty(zm), zt = sprintf(' The instrument is set to zero in %s.', strjoin(arrayfun(@(x) sprintf('%d', x), zm, 'UniformOutput', false), ', ')); end
-ilab = strrep(opt.instrument, '_', ' ');
+ilab = strrep(opt.instrument, '_', ' '); if isfac, fl = struct('target', 'target factor', 'timing', 'timing factor', 'fg', 'forward-guidance factor', 'qe', 'QE factor'); ilab = fl.(lower(opt.instrument)); end
 S = struct('js', js, 'lags', p, 'horizon', opt.horizon, 'bands', opt.bands, 'levels', opt.levels, 'bootstrap_draws', opt.bootstrap_draws, 'block_length', opt.block_length, ...
     'seed', opt.seed, 'shock', [ilab ' surprise'], 'name', name, 'make_figure', opt.make_figure, 'show_figure', opt.show_figure, 'save_table', opt.save_table);
 S.names = names; S.units = units;

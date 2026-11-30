@@ -53,6 +53,7 @@ only.
 | `braun_var_daily.m` | The target, path and QE factors rebuilt from the change of the same seven rates over the whole day of each event (`factors = 'daily'` in `uk_braun_var`; `uk_daily_surprises`, `uk_daily_factor_check`), compared with the window factors and used as the instrument on shared days, on the baseline and on all events. |
 | `braun_var_sterling.m` | The window change of the pound as the instrument in place of the target factor, on shared days, on the baseline and on all events (`instrument = 'sterling_usd'` or `'sterling_eur'` in `uk_braun_var`). A robustness check: the pound is a weak instrument at monthly frequency. |
 | `ea_var.m` | The counterpart for the euro area, with the option of leaving out the ECB decisions on the day of an MPC announcement. |
+| `ea_var_factors.m` | The ECB target, timing, forward-guidance and QE factors rebuilt from the EA-MPD as in Altavilla et al. (2019) (`ea_factors`), each used as the instrument with every ECB decision, without the days shared with the MPC, and with those days only. |
 
 ## Layout
 
